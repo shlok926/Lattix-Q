@@ -1,31 +1,29 @@
 import os
 import time
-import psutil
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from app.core.memory import PeakMemoryTracker
 from app.core.runner import AlgoBenchmark
 
 def run_aes_benchmark(key_size: int = 256, iterations: int = 100) -> AlgoBenchmark:
-    process = psutil.Process()
-    mem_before = process.memory_info().rss
-    
     encrypt_times, decrypt_times = [], []
     message = os.urandom(1024)
     
-    for _ in range(iterations):
-        key = AESGCM.generate_key(bit_length=key_size)
-        aesgcm = AESGCM(key)
-        nonce = os.urandom(12)
-        
-        t0 = time.perf_counter()
-        ciphertext = aesgcm.encrypt(nonce, message, None)
-        encrypt_times.append((time.perf_counter() - t0) * 1000)
-        
-        t0 = time.perf_counter()
-        aesgcm.decrypt(nonce, ciphertext, None)
-        decrypt_times.append((time.perf_counter() - t0) * 1000)
+    with PeakMemoryTracker() as mem_tracker:
+        for _ in range(iterations):
+            key = AESGCM.generate_key(bit_length=key_size)
+            aesgcm = AESGCM(key)
+            nonce = os.urandom(12)
+            
+            t0 = time.perf_counter()
+            ciphertext = aesgcm.encrypt(nonce, message, None)
+            encrypt_times.append((time.perf_counter() - t0) * 1000)
+            
+            t0 = time.perf_counter()
+            aesgcm.decrypt(nonce, ciphertext, None)
+            decrypt_times.append((time.perf_counter() - t0) * 1000)
+            mem_tracker.sample()
 
-    mem_after = process.memory_info().rss
-    peak_memory_kb = max(0, (mem_after - mem_before) / 1024)
+    peak_memory_kb = mem_tracker.peak_memory_kb
 
     return AlgoBenchmark(
         algorithm=f"AES-{key_size}",
